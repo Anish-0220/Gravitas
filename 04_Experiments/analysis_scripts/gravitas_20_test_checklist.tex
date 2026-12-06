@@ -1,0 +1,142 @@
+\documentclass[8.5pt,a4paper,landscape]{article}
+
+\usepackage[a4paper,landscape,margin=9.5mm]{geometry}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{colortbl}
+\usepackage{fancyhdr}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\textbf{GRAVITAS 6-DOF CDPR -- Balanced 20-Test Experimental Validation Matrix (8 Trans-Only | 8 Trans+P/Y | 4 Safety)}}
+\rhead{Partitioned IBVS(XYZ) + PBVS(Pitch/Yaw, Roll=0) + 6-DOF LQG + Lyapunov CLF}
+\cfoot{Page \thepage\ of 2 \quad|\quad Roll Excluded (0.9 mm Singularity) \quad|\quad Active Pass: 3.5 s hold, Z in [68, 78] mm, Gap <= 2.0 mm, Lat <= 5.0 mm, |P|,|Y| <= 2.0 deg, T in [5, 50] N \quad|\quad Safety: 3/3}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+\definecolor{hdrbg}{RGB}{30, 58, 108}
+\definecolor{grpbg}{RGB}{232, 238, 247}
+\definecolor{rowalt}{RGB}{248, 250, 252}
+
+\newcommand{\chk}{\(\square\)}
+\renewcommand{\arraystretch}{1.42}
+
+\begin{document}
+
+\begin{center}
+  {\large \textbf{GRAVITAS 6-DOF CDPR Autonomous Docking -- Balanced 20-Test Experimental Validation Checklist}}\\[2pt]
+  {\footnotesize Date: \rule{2.5cm}{0.4pt} \quad Operator: \rule{3.0cm}{0.4pt} \quad Calibrated Mate: \texttt{Z* = 73.0 +/- 5.0 mm ([68, 78] mm)} \quad \texttt{Roll = 0 deg (Excluded)} \quad Hold: \texttt{3.5 s} \quad Ratio: \texttt{8 T-Only : 8 T+P/Y : 4 Safety}}
+\end{center}
+\vspace{1pt}
+
+\noindent
+\begin{tabularx}{\textwidth}{|c|p{3.4cm}|p{4.2cm}|p{2.9cm}|p{4.3cm}|p{4.2cm}|X|c|}
+\hline
+\rowcolor{hdrbg}
+\textcolor{white}{\textbf{\#}} &
+\textcolor{white}{\textbf{Block \& Boundary Case}} &
+\textcolor{white}{\textbf{Initial EE Pose \(q_0\) (X,Y,Z) mm \& (P,Y) deg}} &
+\textcolor{white}{\textbf{Target Port (X,Y,Z) mm \& (P,Y) deg}} &
+\textcolor{white}{\textbf{Derived Metrics (\(Z_0\), \(\text{lat}_0\), \(m^\star\), \(T_{\text{bnd}}\))}} &
+\textcolor{white}{\textbf{Docking Status (Check \& HUD Log)}} &
+\textcolor{white}{\textbf{Physical Distance Between Ports (mm)}} &
+\textcolor{white}{\textbf{Pass / Fail}} \\
+\hline
+\rowcolor{grpbg}\multicolumn{8}{|l|}{\textbf{Part 1: Block A -- 8 Pure Translation Cases (T01--T08: \(X,Y,Z\) Only, \(P=Y=0^\circ\)) \& Block B Start (T09--T10: Single-Axis EE Pitch/Yaw + \(XYZ\))}} \\
+\hline
+\textbf{T01} & A: Axial Centroid Ref & \texttt{(-25, 0, 0) mm} \newline \texttt{P: 0.0d, Y: 0.0d} & \texttt{(+38, 0, 0) mm} \newline \texttt{Level (0d, 0d)} & \texttt{Z0=136mm, lat0=0.0mm} \newline \texttt{m*=+14.8N, Tbnd=11.0s} & \chk\ DOCK \; \chk\ ABORT \; \chk\ FAIL \newline HUD Z: \rule{0.9cm}{0.4pt} Lat: \rule{0.7cm}{0.4pt} & & \chk\ P \newline \chk\ F \\
+\hline
+\rowcolor{rowalt}
+\textbf{T02} & A: Petal-Tip Boundary \newline (\texttt{Z\_tip + 3 mm}) & \texttt{(-3, 0, 0) mm} \newline \texttt{P: 0.0d, Y: 0.0d} & \texttt{(+38, 0, 0) mm} \newline \texttt{Level (0d, 0d)} & \texttt{Z0=114mm, lat0=0.0mm} \newline \texttt{m*=+18.5N, Tbnd=9.8s} & \chk\ DOCK \; \chk\ ABORT \; \chk\ FAIL \newline HUD Z: \rule{0.9cm}{0.4pt} Lat: \rule{0.7cm}{0.4pt} & & \chk\ P \newline \chk\ F \\
+\hline
+\textbf{T03} & A: Far \texttt{-X} Rear Bound \newline (Anti-Droop Limit) & \texttt{(-58, 0, 0) mm} \newline \texttt{P: 0.0d, Y: 0.0d} & \texttt{(+38, 0, 0) mm} \newline \texttt{Level (0d, 0d)} & \texttt{Z0=169mm, lat0=0.0mm} \newline \texttt{m*=+8.8N, Tbnd=12.9s} & \chk\ DOCK \; \chk\ ABORT \; \chk\ FAIL \newline HUD Z: \rule{0.9cm}{0.4pt} Lat: \rule{0.7cm}{0.4pt} & & \chk\ P \newline \chk\ F \\
+\hline
+\rowcolor{rowalt}
+\textbf{T04} & A: \texttt{+Y} Wrench Vertex \newline (\texttt{0.85 * Y\_feas}) & \texttt{(-32, +38, 0) mm} \newline \texttt{P: 0.0d, Y: 0.0d} & \texttt{(+38, 0, 0) mm} \newline \texttt{Level (0d, 0d)} & \texttt{Z0=143mm, lat0=38.0mm} \newline \texttt{m*=+9.1N, Tbnd=11.4s} & \chk\ DOCK \; \chk\ ABORT \; \chk\ FAIL \newline HUD Z: \rule{0.9cm}{0.4pt} Lat: \rule{0.7cm}{0.4pt} & & \chk\ P \newline \chk\ F \\
+\hline
+\textbf{T05} & A: \texttt{-Z} Prestress Vertex \newline (\texttt{u\_z,bot = -0.52}) & \texttt{(-32, 0, -34) mm} \newline \texttt{P: 0.0d, Y: 0.0d} & \texttt{(+38, 0, 0) mm} \newline \texttt{Level (0d, 0d)} & \texttt{Z0=143mm, lat0=34.0mm} \newline \texttt{m*=+12.0N, Tbnd=11.4s} & \chk\ DOCK \; \chk\ ABORT \; \chk\ FAIL \newline HUD Z: \rule{0.9cm}{0.4pt} Lat: \rule{0.7cm}{0.4pt} & & \chk\ P \newline \chk\ F \\
+\hline
+\rowcolor{rowalt}
+\textbf{T06} & A: \texttt{+Z} Upper VFOV Vtx \newline (\texttt{0.84 * dy\_max}, 16:9) & \texttt{(-32, 0, +31) mm} \newline \texttt{P: 0.0d, Y: 0.0d} & \texttt{(+38, 0, 0) mm} \newline \texttt{Level (0d, 0d)} & \texttt{Z0=143mm, lat0=31.0mm} \newline \texttt{m*=+10.0N, Tbnd=11.4s} & \chk\ DOCK \; \chk\ ABORT \; \chk\ FAIL \newline HUD Z: \rule{0.9cm}{0.4pt} Lat: \rule{0.7cm}{0.4pt} & & \chk\ P \newline \chk\ F \\
+\hline
+\textbf{T07} & A: Octant \texttt{(-Y,-Z)} \newline 3D Polytope Corner & \texttt{(-48, -30, -28) mm} \newline \texttt{P: 0.0d, Y: 0.0d} & \texttt{(+38, 0, 0) mm} \newline \texttt{Level (0d, 0d)} & \texttt{Z0=159mm, lat0=41.0mm} \newline \texttt{m*=+7.9N, Tbnd=12.3s} & \chk\ DOCK \; \chk\ ABORT \; \chk\ FAIL \newline HUD Z: \rule{0.9cm}{0.4pt} Lat: \rule{0.7cm}{0.4pt} & & \chk\ P \newline \chk\ F \\
+\hline
+\rowcolor{rowalt}
+\textbf{T08} & A: Shifted Port \texttt{(+Y,-Z)} \newline (Pure Translation) & \texttt{(-34, -14, +10) mm} \newline \texttt{P: 0.0d, Y: 0.0d} & \texttt{(+38, +20, -20) mm} \newline \texttt{Level (0d, 0d)} & \texttt{Z0=145mm, lat0=45.3mm} \newline \texttt{m*\_mt=+10.6N, T=11.5s} & \chk\ DOCK \; \chk\ ABORT \; \chk\ FAIL \newline HUD Z: \rule{0.9cm}{0.4pt} Lat: \rule{0.7cm}{0.4pt} & & \chk\ P \newline \chk\ F \\
+\hline
+\textbf{T09} & B: Pure Pitch \texttt{+8.5 deg} \newline + 3D Translation & \texttt{(-36, +12, -10) mm} \newline \texttt{P:+8.5d, Y: 0.0d} & \texttt{(+38, 0, 0) mm} \newline \texttt{Level (0d, 0d)} & \texttt{Z0=147mm, lat0=15.6mm} \newline \texttt{m*=+12.1N, Tbnd=14.1s} & \chk\ DOCK \; \chk\ ABORT \; \chk\ FAIL \newline HUD Z: \rule{0.9cm}{0.4pt} Lat: \rule{0.7cm}{0.4pt} & & \chk\ P \newline \chk\ F \\
+\hline
+\rowcolor{rowalt}
+\textbf{T10} & B: Pure Yaw \texttt{-9.5 deg} \newline + 3D Translation & \texttt{(-36, -14, +10) mm} \newline \texttt{P: 0.0d, Y:-9.5d} & \texttt{(+38, 0, 0) mm} \newline \texttt{Level (0d, 0d)} & \texttt{Z0=147mm, lat0=17.2mm} \newline \texttt{m*=+11.6N, Tbnd=14.3s} & \chk\ DOCK \; \chk\ ABORT \; \chk\ FAIL \newline HUD Z: \rule{0.9cm}{0.4pt} Lat: \rule{0.7cm}{0.4pt} & & \chk\ P \newline \chk\ F \\
+\hline
+\end{tabularx}
+
+\newpage
+
+\noindent
+\begin{tabularx}{\textwidth}{|c|p{3.4cm}|p{4.2cm}|p{2.9cm}|p{4.3cm}|p{4.2cm}|X|c|}
+\hline
+\rowcolor{hdrbg}
+\textcolor{white}{\textbf{\#}} &
+\textcolor{white}{\textbf{Block \& Boundary Case}} &
+\textcolor{white}{\textbf{Initial EE Pose \(q_0\) (X,Y,Z) mm \& (P,Y) deg}} &
+\textcolor{white}{\textbf{Target Port (X,Y,Z) mm \& (P,Y) deg}} &
+\textcolor{white}{\textbf{Derived Metrics (\(Z_0\), \(\text{lat}_0\), \(m^\star\), \(T_{\text{bnd}}\))}} &
+\textcolor{white}{\textbf{Docking Status (Check \& HUD Log)}} &
+\textcolor{white}{\textbf{Physical Distance Between Ports (mm)}} &
+\textcolor{white}{\textbf{Pass / Fail}} \\
+\hline
+\rowcolor{grpbg}\multicolumn{8}{|l|}{\textbf{Part 2: Block B Cont. (T11--T13: Coupled EE Pitch+Yaw; T14--T16: Angled Target Ports) \& Block C (T17--T20: Disturbance \& Safety Falsification)}} \\
+\hline
+\textbf{T11} & B: Coupled \texttt{(-P,+Y)} \newline + Octant Translation & \texttt{(-42, +24, -18) mm} \newline \texttt{P:-7.5d, Y:+7.5d} & \texttt{(+38, 0, 0) mm} \newline \texttt{Level (0d, 0d)} & \texttt{Z0=153mm, lat0=30.0mm} \newline \texttt{m*=+9.5N, Tbnd=14.1s} & \chk\ DOCK \; \chk\ ABORT \; \chk\ FAIL \newline HUD Z: \rule{0.9cm}{0.4pt} Lat: \rule{0.7cm}{0.4pt} & & \chk\ P \newline \chk\ F \\
+\hline
+\rowcolor{rowalt}
+\textbf{T12} & B: Coupled \texttt{(+P,-Y)} \newline + Deep Rear \texttt{-X} & \texttt{(-52, -22, +16) mm} \newline \texttt{P:+7.0d, Y:-8.0d} & \texttt{(+38, 0, 0) mm} \newline \texttt{Level (0d, 0d)} & \texttt{Z0=163mm, lat0=27.2mm} \newline \texttt{m*=+8.1N, Tbnd=14.8s} & \chk\ DOCK \; \chk\ ABORT \; \chk\ FAIL \newline HUD Z: \rule{0.9cm}{0.4pt} Lat: \rule{0.7cm}{0.4pt} & & \chk\ P \newline \chk\ F \\
+\hline
+\textbf{T13} & B: Shifted Port \texttt{(-Y,-Z)} \newline + EE Pitch \& Yaw Tilt & \texttt{(-38, +14, +8) mm} \newline \texttt{P:-6.0d, Y:+6.5d} & \texttt{(+38, -18, -22) mm} \newline \texttt{Level (0d, 0d)} & \texttt{Z0=149mm, lat0=43.9mm} \newline \texttt{m*\_mt=+10.8N, T=13.6s} & \chk\ DOCK \; \chk\ ABORT \; \chk\ FAIL \newline HUD Z: \rule{0.9cm}{0.4pt} Lat: \rule{0.7cm}{0.4pt} & & \chk\ P \newline \chk\ F \\
+\hline
+\rowcolor{rowalt}
+\textbf{T14} & B: \textbf{Angled Target Port} \newline (\texttt{Port Pitch +4.0 deg}) & \texttt{(-35, +16, -12) mm} \newline \texttt{P: 0.0d, Y: 0.0d} & \texttt{(+38, 0, 0) mm} \newline \textbf{\texttt{P:+4.0d, Y:0.0d}} & \texttt{Z0=146mm, lat0=20.0mm} \newline \texttt{m*\_mt=+8.4N, T=12.7s} & \chk\ DOCK \; \chk\ ABORT \; \chk\ FAIL \newline HUD Z: \rule{0.9cm}{0.4pt} Lat: \rule{0.7cm}{0.4pt} & & \chk\ P \newline \chk\ F \\
+\hline
+\textbf{T15} & B: \textbf{Angled Target Port} \newline (\texttt{Port Yaw -4.5 deg}) & \texttt{(-35, -18, +12) mm} \newline \texttt{P: 0.0d, Y: 0.0d} & \texttt{(+38, 0, 0) mm} \newline \textbf{\texttt{P:0.0d, Y:-4.5d}} & \texttt{Z0=146mm, lat0=21.6mm} \newline \texttt{m*\_mt=+8.4N, T=12.9s} & \chk\ DOCK \; \chk\ ABORT \; \chk\ FAIL \newline HUD Z: \rule{0.9cm}{0.4pt} Lat: \rule{0.7cm}{0.4pt} & & \chk\ P \newline \chk\ F \\
+\hline
+\rowcolor{rowalt}
+\textbf{T16} & B: \textbf{Angled Port (-P,+Y)} \newline + Opposing EE Tilt & \texttt{(-44, +18, -14) mm} \newline \texttt{P:+4.5d, Y:-4.5d} & \texttt{(+38, 0, 0) mm} \newline \textbf{\texttt{P:-3.5d, Y:+4.0d}} & \texttt{Z0=155mm, dAtt=8.5deg} \newline \texttt{m*\_mt=+7.3N, T=14.5s} & \chk\ DOCK \; \chk\ ABORT \; \chk\ FAIL \newline HUD Z: \rule{0.9cm}{0.4pt} Lat: \rule{0.7cm}{0.4pt} & & \chk\ P \newline \chk\ F \\
+\hline
+\textbf{T17} & C: Impulse + Dropout \newline (\texttt{0.3s} Block + \texttt{12mm} Push) & \texttt{(-35, +18, -14) mm} \newline \texttt{P:+3.0d, Y:-3.0d} & \texttt{(+38, 0, 0) mm} \newline \texttt{+ Step Disturb} & \texttt{Z0=146mm, lat0=22.8mm} \newline \texttt{EKF Gate + CLF Recover} & \chk\ DOCK \; \chk\ ABORT \; \chk\ FAIL \newline HUD Z: \rule{0.9cm}{0.4pt} Lat: \rule{0.7cm}{0.4pt} & & \chk\ P \newline \chk\ F \\
+\hline
+\rowcolor{rowalt}
+\textbf{T18} & C: \texttt{2.5s} FOV-Loss Hold \newline (Zero-Vel Invariant) & \texttt{(-30, 0, 0) mm} \newline Block \texttt{2.5s} @ \texttt{125 mm} & \texttt{(+38, 0, 0) mm} \newline \texttt{+ 2.5s Block} & \texttt{Z0=141mm -> v=0, w=0} \newline \texttt{Uncover -> Re-Dock} & \chk\ HELD 0 \; \chk\ RE-DOCK \newline Zero Spin? \chk\ Y \; \chk\ N & & \chk\ P \newline \chk\ F \\
+\hline
+\textbf{T19} & C: Out-of-Band Stop \newline (\texttt{85mm} Spacer > \texttt{78mm}) & \texttt{(-20, 0, 0) mm} \newline Spacer stops @ \texttt{85 mm} & \texttt{(+38, 0, 0) mm} \newline \texttt{+ 12mm Spacer} & \texttt{Z0=131mm -> Z=85mm} \newline \texttt{7mm > [68,78] BLOCKED} & \chk\ NO FALSE DOCK \newline \chk\ BLOCKED \; Z: \rule{0.9cm}{0.4pt} & & \chk\ P \newline \chk\ F \\
+\hline
+\rowcolor{rowalt}
+\textbf{T20} & C: \texttt{3.5s} Hold Rebound \newline + Hardware E-STOP Cut & \texttt{(-28, +8, -8) mm} \newline Pull \texttt{>4mm} @ \texttt{1.5s} Hold & \texttt{(+38, 0, 0) mm} \newline \texttt{+ Pull/ESTOP} & \texttt{Z0=139mm, Pull >2.5mm} \newline \texttt{Abort->Re-Dock->0 PWM} & \chk\ ABORT \& RE-DOCKED \newline 0 PWM? \chk\ Y \; \chk\ N & & \chk\ P \newline \chk\ F \\
+\hline
+\end{tabularx}
+
+\vspace{7pt}
+
+\noindent
+\begin{tabularx}{\textwidth}{|p{4.6cm}|p{4.8cm}|p{4.5cm}|p{4.5cm}|X|}
+\hline
+\rowcolor{grpbg}
+\textbf{Trans-Only (T01--T08)} &
+\textbf{Trans + Pitch/Yaw (T09--T16)} &
+\textbf{Disturb/Safety (T17--T20)} &
+\textbf{Overall Score (T01--T20)} &
+\textbf{Experimental Validation Sign-Off} \\
+\hline
+\rule{0pt}{21pt} Passed: \rule{0.9cm}{0.4pt} / 8 \; (\rule{0.8cm}{0.4pt} \%) &
+Passed: \rule{0.9cm}{0.4pt} / 8 \; (\rule{0.8cm}{0.4pt} \%) &
+Safety: \rule{0.8cm}{0.4pt} / 3 (Req 3/3) \newline T17: \chk\ P \; \chk\ F &
+Passed: \rule{0.9cm}{0.4pt} / 20 \; (\rule{0.8cm}{0.4pt} \%) &
+\chk\ \textbf{VALIDATED} (\texttt{>= 90\%} \& Safety 3/3) \newline
+\chk\ Needs Retuning \quad Sign: \rule{2.0cm}{0.4pt} \\
+\hline
+\end{tabularx}
+
+\end{document}

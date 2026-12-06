@@ -1,0 +1,124 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[a4paper,margin=16mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{colortbl}
+\usepackage{fancyhdr}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\textbf{GRAVITAS 6-DOF CDPR -- Mathematical Derivation of the 20-Test Experimental Matrix}}
+\rhead{Partitioned IBVS(XYZ) + PBVS(Att) + 6-DOF LQG + Lyapunov CLF}
+\cfoot{Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+\definecolor{hdrbg}{RGB}{30, 58, 108}
+\definecolor{grpbg}{RGB}{232, 238, 247}
+\definecolor{rowalt}{RGB}{248, 250, 252}
+
+\begin{document}
+
+\begin{center}
+  {\Large \textbf{Mathematical Derivation of the Workspace Boundaries, Negative-Z Prestress Limit, and 20-Test Experimental Validation Matrix}}\\[4pt]
+  {\small GRAVITAS 8-Cable Redundant CDPR Autonomous Docking System \quad|\quad Calibrated Standoff \(Z^\star = 73.0 \pm 5.0\text{ mm}\)}
+\end{center}
+
+\section{Calibrated Physical and Optical System Parameters}
+
+Let \(\mathcal{F}_W\) denote the CDPR world frame centered at geometric home \((0,0,0)\text{ mm}\), \(\mathcal{F}_B\) the end-effector (EE) body frame (\(+X_B\) forward along docking axis, \(+Y_B\) port/left, \(+Z_B\) upward), and \(\mathcal{F}_C\) the calibrated camera frame (\(+X_C = -Y_B\), \(+Y_C = -Z_B\), \(+Z_C = +X_B\)):
+\begin{itemize}
+  \item \textbf{Frame \& EE Geometry:} Nominal pulley tangent anchors \(A_i = (\pm 160, \pm 160, \pm 160)\text{ mm}\) (swivel axes at \((\pm 220.1, \pm 220.1, \pm 181.5)\text{ mm}\)); EE cuboid \(180 \times 80 \times 78\text{ mm}\) with local attachment vertices \(b_i = (\pm 90, \pm 40, \pm 39)\text{ mm}\); floor contact plane \(Z_{\text{floor}} = -121.0\text{ mm}\) (where \(Z_B - s_z = -160.0\text{ mm}\)).
+  \item \textbf{Mass \& Cable Prestress Bounds:} Total mass \(m = 0.535\text{ kg}\) (\(W_g = m g = 5.248\text{ N}\)), center-of-mass offset \(r_{\text{com}} = (+0.87, 0.00, -6.37)\text{ mm}\), admissible cable tension box \(\mathcal{T} = [T_{\min}, T_{\text{warn}}]^8 = [5.0, 45.0]^8\text{ N}\) (\(50.0\text{ N}\) peak), required static slack margin \(m_{\text{req}} = 1.0\text{ N}\).
+  \item \textbf{Calibrated Intrinsics \& Docking Port Geometry:} Resolution \(W_{\text{px}} \times H_{\text{px}} = 1280 \times 720\); \(f_x = 1027.25\text{ px}\), \(f_y = 1025.66\text{ px}\), \(c_x = 629.69\text{ px}\), \(c_y = 346.24\text{ px}\) (\(\text{RMS} = 0.83\text{ px}\)). Inner ArUco square \(2 r_{\text{tag}} = 20.0\text{ mm}\) (\(r_{\text{tag}} = 10.0\text{ mm}\)). Measured hard-mate optical standoff \(Z^\star = 73.0\text{ mm}\) (\(72.03\text{ mm}\) outer camera body to tag plus recessed principal plane), confirmation window \([68.0, 78.0]\text{ mm}\) (\(\pm 5.0\text{ mm}\)), petal tip engagement plane \(Z_{\text{tip}} = Z^\star + 38.0 = 111.0\text{ mm}\), nominal target mate center \(p_{\text{mate}} = (+38.0, 0.0, 0.0)\text{ mm}\).
+\end{itemize}
+
+\section{Wrench-Feasible Workspace Polytope and Proof of the Negative-Z Limit}
+
+At pose \(q = (p, \eta) \in \mathbb{R}^6\) with structure matrix \(W(q) \in \mathbb{R}^{6 \times 8}\) and gravity wrench \(G(q) = [0, 0, -m g, (R(\eta) r_{\text{com}} \times [0,0,-mg])^\top]^\top\), the exact slack-maximizing Linear Program (LP) defines the wrench margin \(m^\star(q)\):
+\[
+  m^\star(q) \;=\; \max_{T \in \mathbb{R}^8,\, m \in \mathbb{R}} \; m \quad \text{subject to} \quad W(q)\,T + G(q) = 0, \quad T_{\min} + m \le T_i \le T_{\text{warn}} - m \;\; (i=1,\dots,8).
+\]
+The wrench-feasible set is \(\mathcal{W}_{\text{feas}} = \{ q \in \mathbb{R}^6 : m^\star(q_{\text{eval}}) \ge 1.0\text{ N} \}\). Evaluating \(m^\star\) along the principal axes at \(\eta = 0\) gives:
+\[
+  X \in [-96, +96]\text{ mm}, \qquad Y \in [-57, +57]\text{ mm}, \qquad Z \in [-109, +100]\text{ mm} \quad (\text{at } X=Y=0),
+\]
+which contracts under coupled forward/lateral offsets \((X = -35\text{ mm}, |Y| = 30\text{ mm})\) to \(Z \in [-95, +68]\text{ mm}\), and at the forward mate plane \((X = +38\text{ mm}, |Y| = 30\text{ mm})\) to \(Z \in [-78, +62]\text{ mm}\).
+
+\subsection{Why Extreme Negative-Z Cannot Be Fixed by Software Alone (Farkas Positivity Proof)}
+Row 3 (\(F_z\) vertical equilibrium) of \(W(q) T + G = 0\) partitions into the four upper cables \(\mathcal{I}_{\text{top}} = \{1,2,5,6\}\) (\(u_{z,i} > 0\)) and four lower cables \(\mathcal{I}_{\text{bot}} = \{3,4,7,8\}\) (\(u_{z,j} < 0\) above the floor):
+\[
+  \sum_{i \in \mathcal{I}_{\text{top}}} u_{z,i}(Z)\, T_i \;-\; \sum_{j \in \mathcal{I}_{\text{bot}}} |u_{z,j}(Z)|\, T_j \;=\; m g \;=\; 5.248\text{ N}.
+\]
+Since every upper cable must maintain tautness \(T_i \ge T_{\min} = 5.0\text{ N}\), the minimum upward pull of the upper four cables is \(F_{\text{up},\min}(Z) = 4\,T_{\min}\,\bar{u}_{z,\text{top}}(Z)\). Because the EE is lightweight (\(m g = 5.248\text{ N}\)), \(F_{\text{up},\min}(Z) > m g\) throughout the workspace, forcing the lower four cables to supply a net downward preload:
+\[
+  \bar{T}_{\text{bot}}(Z) \;\ge\; \frac{4\,T_{\min}\,\bar{u}_{z,\text{top}}(Z) - m g}{4\,|\bar{u}_{z,\text{bot}}(Z)|}.
+\]
+As \(Z \to -121.0\text{ mm}\) (floor plane), the lower EE corners \(Z - s_z = Z - 39\text{ mm}\) become coplanar with the lower pulley exits at \(-160.0\text{ mm}\), driving \(|\bar{u}_{z,\text{bot}}(Z)| \to 0\) while \(\bar{u}_{z,\text{top}}(Z) \to 0.850\):
+\begin{itemize}
+  \item At \(Z = 0\text{ mm}\): \(\bar{u}_{z,\text{top}} = +0.641\), \(|\bar{u}_{z,\text{bot}}| = 0.641 \implies \bar{T}_{\text{bot}} \ge 2.95\text{ N}\) (\(m^\star = +18.96\text{ N}\), symmetric).
+  \item At \(Z = -90\text{ mm}\): \(\bar{u}_{z,\text{top}} = +0.818\), \(|\bar{u}_{z,\text{bot}}| = 0.217 \implies \bar{T}_{\text{bot}} \ge 12.80\text{ N}\) (\(m^\star = +6.73\text{ N}\)).
+  \item At \(Z = -110\text{ mm}\): \(\bar{u}_{z,\text{top}} = +0.841\), \(|\bar{u}_{z,\text{bot}}| = 0.079 \implies \bar{T}_{\text{bot}} \ge 36.62\text{ N}\) (\(m^\star = +0.72\text{ N} < 1.0\text{ N}\)).
+  \item At \(Z = -120\text{ mm}\): \(\bar{u}_{z,\text{top}} = +0.850\), \(|\bar{u}_{z,\text{bot}}| = 0.007 \implies \bar{T}_{\text{bot}} \ge 419.7\text{ N} \gg 45\text{ N}\) (\(m^\star = -3.07\text{ N}\), strictly infeasible).
+\end{itemize}
+By Farkas' Lemma, for \(Z \le -112\text{ mm}\) (and \(Z \le -78\text{ mm}\) under simultaneous \(+X, \pm Y\) docking tension asymmetry), \(-G\) exits the bounded positive zonotope \(W(q)\mathcal{T}\). Removing this hardware limit would require lowering the bottom pulley anchors below \(-160\text{ mm}\) or increasing platform mass above \(m > 4 T_{\min} \bar{u}_{z,\text{top}} / g = 1.73\text{ kg}\). Consequently, both target station placement and test initial conditions must satisfy \(Z \ge -65\text{ mm}\).
+
+\section{Calibrated Camera Visibility Frustum and Feasible Initial Domain}
+
+For all four corners of the \(20.0\text{ mm}\) inner fiducial (\(r_{\text{tag}} = 10.0\text{ mm}\)) to lie inside the \(1280 \times 720\) sensor with an \(8\text{ px}\) detector border guard at optical depth \(Z_C\) and attitude \(\eta = (\phi, \theta, \psi)\), the camera-frame offsets \(\Delta x_C, \Delta y_C\) must satisfy:
+\[
+  |\Delta x_C| \le \frac{\min(c_x, W_{\text{px}} - c_x) - 8}{f_x}\,Z_C - r_{\text{tag}} = 0.6052\,Z_C - 10.0\text{ mm}, \qquad
+  |\Delta y_C| \le \frac{\min(c_y, H_{\text{px}} - c_y) - 8}{f_y}\,Z_C - r_{\text{tag}} = 0.3298\,Z_C - 10.0\text{ mm}.
+\]
+Because of the \(16:9\) sensor aspect ratio, the vertical \(Z_B\) visibility half-aperture (\(18.3^\circ\) usable) is strictly \(54.5\%\) of the horizontal \(Y_B\) half-aperture (\(31.2^\circ\) usable). At \(Z_C = 143\text{ mm}\), \(|\Delta y_C|_{\max} = 37.2\text{ mm}\) whereas \(|\Delta x_C|_{\max} = 76.5\text{ mm}\) (meaning \(Y_B\) is bounded first by the CDPR wrench limit \(\pm 45\text{ mm}\), whereas \(Z_B\) is bounded first by the vertical camera FOV \(\pm 37\text{ mm}\)).
+
+Defining the admissible initial set \(\Omega_0 = \mathcal{W}_{\text{feas}} \cap \mathcal{C}_{\text{FOV}}\), any initial pose \(q_0 \in \Omega_0\) under the Partitioned \(\text{IBVS}(XYZ) + \text{PBVS}(\text{Att}) \to \text{6-DOF LQG} \to \text{Outer Lyapunov CLF}\) law (\(\dot{V} \le -\gamma V\), \(\gamma = 0.85\text{ s}^{-1}\)) satisfies the theoretical total docking time upper bound (including the \(T_{\text{hold}} = 3.5\text{ s}\) stationary verification window):
+\[
+  T_{\text{bound}}(q_0) \;=\; \frac{\max(0, Z_0 - Z_{\text{tip}})}{\bar{v}_{\text{free}}} \;+\; \frac{\min(38.0, \max(0, Z_0 - Z^\star))}{\bar{v}_{\text{funnel}}} \;+\; T_{\text{att}}(\eta_0) \;+\; 3.5\text{ s},
+\]
+with \(\bar{v}_{\text{free}} = 18.0\text{ mm/s}\), \(\bar{v}_{\text{funnel}} = 6.2\text{ mm/s}\), yielding \(T_{\text{bound}} \in [9.8, 13.5]\text{ s}\) (confirmed by the 500-trial Monte Carlo mean of \(12.5 - 14.3\text{ s}\)).
+
+\section{Stratified Boundary-Vertex Construction of the 20 Unique Test Cases}
+
+Because the \(180 \times 80 \times 78\text{ mm}\) EE cross-section is nearly square (\(s_y = 40\text{ mm} \approx s_z = 39\text{ mm}\)), every corner-to-corner cable passes within \(0.9\text{ mm}\) of the Body \(X_B\) axis (\(\text{cond}(W) = 756\)), creating a physical Roll-moment singularity (\(M_x\)). Accordingly, \textbf{Roll is strictly excluded (\(\phi = 0^\circ, w_x = 0\)) across all 20 tests}, and rotational excitation focuses exclusively on controllable \textbf{Pitch (\(\theta\)) and Yaw (\(\psi\))}.
+
+To maintain an \textbf{exact 50\% / 50\% balance (8 : 8)} between pure translational docking and coupled translation-plus-rotation docking while also verifying non-level angled target ports (within the wrench-feasible mate attitude envelope \(\theta_{\text{port}} \in [-9.2^\circ, +6.7^\circ]\), \(\psi_{\text{port}} \in [-7.0^\circ, +7.0^\circ]\)), we partition \(N = 20\) strictly unique tests into three balanced blocks using boundary contraction factor \(\eta_b = 0.84\text{--}0.86\):
+\begin{enumerate}
+  \item \textbf{Block A (T01--T08) -- 8 Pure Translation Cases (\(X, Y, Z\); \(\phi = \theta = \psi = 0^\circ\)):}
+    \begin{itemize}
+      \item \textbf{Axial Eigenline (T01--T03):} Centroid reference \((-25,0,0)\text{ mm}\) (\(Z_0 = 136\text{ mm}\)), petal-tip boundary \((-3,0,0)\text{ mm}\) (\(Z_0 = 114\text{ mm}\)), and far rear anti-droop bound \((-58,0,0)\text{ mm}\) (\(Z_0 = 169\text{ mm}, m^\star = +8.8\text{ N}\)).
+      \item \textbf{Principal Wrench/FOV Boundaries (T04--T06):} \(+Y\) wrench vertex \((-32,+38,0)\text{ mm}\) (\(m^\star = +9.1\text{ N}\)), \(-Z\) prestress-safe lower vertex \((-32,0,-34)\text{ mm}\) (\(u_{z,\text{bot}} = -0.52, m^\star = +12.0\text{ N}\)), and \(+Z\) upper \(16:9\) VFOV vertex \((-32,0,+31)\text{ mm}\) (\(0.84\,|\Delta y_C|_{\max}\)).
+      \item \textbf{3D Octant \& Shifted Station (T07--T08):} Diagonal corner \((-48,-30,-28)\text{ mm}\) (\(\text{lat}_0 = 41.0\text{ mm}, m^\star = +7.9\text{ N}\)) and displaced station \(p_{\text{mate}} = (+38,+20,-20)\text{ mm}\) from \((-34,-14,+10)\text{ mm}\) (\(\text{lat}_0 = 45.3\text{ mm}, m^\star_{\text{mate}} = +10.6\text{ N}\)).
+    \end{itemize}
+  \item \textbf{Block B (T09--T16) -- 8 Translation + Pitch/Yaw Cases (\(\phi = 0^\circ\), incl. 3 Angled Target Ports):}
+    \begin{itemize}
+      \item \textbf{Single-Axis EE Attitude + Translation (T09--T10):} Pure Pitch \(\theta_0 = +8.5^\circ\) at \((-36,+12,-10)\text{ mm}\) and pure Yaw \(\psi_0 = -9.5^\circ\) at \((-36,-14,+10)\text{ mm}\), verifying simultaneous IBVS translation and PBVS leveling under \(22\text{--}25\text{ mm}\) perspective shift.
+      \item \textbf{Coupled Pitch+Yaw + 3D Translation (T11--T13):} Octant start \((-42,+24,-18)\text{ mm}\) with \((-7.5^\circ P, +7.5^\circ Y)\); deep-rear start \((-52,-22,+16)\text{ mm}\) with \((+7.0^\circ P, -8.0^\circ Y)\); and shifted station \((+38,-18,-22)\text{ mm}\) from \((-38,+14,+8)\text{ mm}\) with \((-6.0^\circ P, +6.5^\circ Y)\) (\(\text{lat}_0 = 43.9\text{ mm}\)).
+      \item \textbf{Angled Target Port Cases (T14--T16, run with \texttt{--axis-align-att}):} Non-level target station tilted in Pitch (\(\theta_{\text{port}} = +4.0^\circ\), \(m^\star_{\text{mate}} = +8.4\text{ N}\)), Yaw (\(\psi_{\text{port}} = -4.5^\circ\), \(m^\star_{\text{mate}} = +8.4\text{ N}\)), and combined Pitch+Yaw (\(-3.5^\circ P, +4.0^\circ Y\), \(m^\star_{\text{mate}} = +7.3\text{ N}\)) from an oppositely tilted EE \((+4.5^\circ P, -4.5^\circ Y)\), requiring \(8.0\text{--}8.5^\circ\) full PBVS attitude convergence to seat flush.
+    \end{itemize}
+  \item \textbf{Block C (T17--T20) -- 4 Disturbance, Observability \& Safety Invariant Falsification Tests:}
+    \begin{itemize}
+      \item \textbf{T17 (Impulse + Dropout under Tilt):} \(0.30\text{ s}\) occlusion + \(12\text{ mm}\) lateral impulse from \((-35,+18,-14)\text{ mm}\), \((+3.0^\circ P, -3.0^\circ Y)\).
+      \item \textbf{T18 (Zero-Spin FOV-Loss Invariant):} \(2.5\text{ s}\) full occlusion at \(Z \approx 125\text{ mm}\); requires \(\|v_{\text{cmd}}\| = \|w_{\text{cmd}}\| = 0\) during loss, then re-lock and dock.
+      \item \textbf{T19 (Out-of-Band Contact Rejection):} Mechanical spacer stopping EE at \(Z = 85.0\text{ mm}\) (\(7.0\text{ mm}\) outside \([68.0, 78.0]\text{ mm}\)); requires \(0\) false \texttt{DOCKED} flags and transition to \texttt{BLOCKED}.
+      \item \textbf{T20 (\(3.5\text{ s}\) Hold Rebound Falsification + E-STOP):} Pull EE back \(> 4\text{ mm}\) at \(t_{\text{hold}} = 1.5\text{ s}\) inside \texttt{VERIFYING\_DOCK}; must abort hold, re-seat, complete a fresh \(3.5\text{ s}\) hold, and cut all 8 motors to \(0\text{ PWM}\) on E-STOP.
+    \end{itemize}
+\end{enumerate}
+
+\section{Quantitative Pass Inequalities and Statistical Acceptance Rule}
+
+Each active docking trial (\(k \in \{1,\dots,17\}\)) is scored \textbf{PASS} if and only if all five terminal inequalities hold simultaneously after the stationary \(3.5\text{ s}\) verification hold:
+\[
+  \text{(i) } t_{\text{verify}} \ge 3.5\text{ s}, \quad
+  \text{(ii) } d_{\text{gap,phys}} \le 2.0\text{ mm} \;\; (Z_{\text{HUD}} \in [68, 78]\text{ mm}), \quad
+  \text{(iii) } e_{\text{lat}} \le 5.0\text{ mm}, \quad
+  \text{(iv) } |\theta_f|, |\psi_f| \le 2.0^\circ, \quad
+  \text{(v) } T_i(t) \in [5, 50]\text{ N}.
+\]
+Safety falsification trials (\(k \in \{18,19,20\}\)) require \(3/3\) (\(100\%\)) exact invariant satisfaction. Across \(N = 20\) independent stratified trials, achieving \(\ge 18/20\) (\(90.0\%\), including \(3/3\) safety) establishes with \(95\%\) one-sided binomial confidence that true domain-wide reliability exceeds \(p_{0.05} = 71.7\%\) (\(p_{0.05} = 86.1\%\) at \(20/20\)), complementing the \(479/479\) (\(100.0\%\) in-FOV) software Monte Carlo verification.
+
+\end{document}

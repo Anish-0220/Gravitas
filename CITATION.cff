@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use GRAVITAS code, firmware, or experimental datasets, please cite this repository."
+title: "GRAVITAS: 6-DOF Cable-Driven Parallel Robot for Spacecraft Dynamics Emulation and Autonomous Visual Docking"
+type: software
+authors:
+  - family-names: "Kumar"
+    given-names: "Anish"
+    affiliation: "Indraprastha Institute of Information Technology Delhi"
+  - family-names: "Biswas"
+    given-names: "Sanat K."
+    affiliation: "Indraprastha Institute of Information Technology Delhi"
+license: MIT
+repository-code: "https://github.com/Anish-0220/GRAVITAS"
+keywords:
+  - cable-driven parallel robot
+  - spacecraft dynamics emulation
+  - image-based visual servoing
+  - autonomous spacecraft docking
+  - hardware-in-the-loop

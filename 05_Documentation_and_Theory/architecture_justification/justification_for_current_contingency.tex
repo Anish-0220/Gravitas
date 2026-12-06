@@ -1,0 +1,273 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{bm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{enumitem}
+
+\geometry{margin=22mm}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!60!black,
+    urlcolor=blue!60!black,
+    pdftitle={Mathematical Justification for Current System Contingencies and Operational Limitations},
+    pdfauthor={GRAVITAS Autonomous Docking Engineering Team}
+}
+
+\title{\textbf{Mathematical Justification for Current System Contingencies:\\
+CDPR Structural Limitations and IBVS Visual-Servoing Coupling}}
+\author{GRAVITAS 8-Cable 6-DOF CDPR \& Autonomous IBVS Docking Platform}
+\date{November 16, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This technical report presents a rigorous, first-principles mathematical analysis of four observed operational contingencies in the GRAVITAS 8-cable, 6-DOF Cable-Driven Parallel Robot (CDPR) and its Image-Based Visual Servoing (IBVS) autonomous docking subsystem. Each contingency is formulated as a precise engineering limitation, derived analytically from the physical geometry, static wrench equilibrium, series-elastic cable mechanics, perspective pinhole projection, and discrete-time control laws implemented in \texttt{python\_host/config.py}, \texttt{python\_host/control/kinematics.py}, \texttt{python\_host/control/ibvs\_bridge\_adapter.py}, \texttt{Application/whole/feature\_detector.py}, and \texttt{Application/whole/ibvs\_controller\_node.py}, and verified numerically against the as-built system parameters.
+\end{abstract}
+
+\tableofcontents
+\vspace{1em}
+\hrule
+\vspace{1em}
+
+% ==============================================================================
+\section{Notation and As-Built System Parameters}
+% ==============================================================================
+
+All derivations in this document use the exact SI parameters defined in \texttt{CDPRConfig} (\texttt{python\_host/config.py}) and \texttt{IBVSControllerNode} (\texttt{Application/whole/ibvs\_controller\_node.py}), summarized in Table~\ref{tab:params}.
+
+\begin{table}[h!]
+\centering
+\caption{As-Built GRAVITAS CDPR and IBVS Parameters}
+\label{tab:params}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Symbol} & \textbf{Value} & \textbf{Description / Code Reference} \\
+\midrule
+\(2H\) & \(0.320\text{ m}\ (H = 0.160\text{ m})\) & Cubic anchor frame side length (\texttt{frame\_side\_m}) \\
+\(2s_x \times 2s_y \times 2s_z\) & \(180 \times 80 \times 78\text{ mm}\) & End-effector cuboid (\texttt{sx=0.090, sy=0.040, sz=0.039 m}) \\
+\(m,\ g\) & \(0.535\text{ kg},\ 9.81\text{ m/s}^2\) & Payload mass and gravity (\texttt{payload\_mass\_kg}) \\
+\(\bm{r}_{\text{com}}\) & \([+0.87,\ 0.00,\ -6.37]^T\text{ mm}\) & Center of mass offset (\texttt{com\_offset\_body\_m}) \\
+\(k_{\text{eff}}\) & \(10{,}000\text{ N/m}\ (10\text{ N/mm})\) & Series pulley spring stiffness (\texttt{cable\_stiffness\_npm}) \\
+\([T_{\min},\ T_{\text{warn}},\ T_{\max}]\) & \([5.0,\ 45.0,\ 50.0]\text{ N}\) & Cable tension bounds (\texttt{tension\_min\_n}, \texttt{tension\_warn\_n}) \\
+\(m_{\text{req}}\) & \(1.0\text{ N}\) & Wrench-feasibility LP slack margin (\texttt{ibvs\_tension\_margin\_n}) \\
+\(f_x,\ f_y,\ c_x,\ c_y\) & \(1245,\ 1240,\ 640,\ 360\text{ px}\) & Camera intrinsics (\texttt{camera\_calibration.npz}) \\
+\(s_{\text{in}},\ s_{\text{out}}\) & \(20\text{ mm},\ 100\text{ mm}\) & Inner ArUco and outer collar sizes \\
+\(Z_{\text{mate}}\) & \(65.0\text{ mm}\) & Hard-mate standoff (\texttt{docked\_standoff\_distance\_m}) \\
+\(X_{\text{mate}}\) & \(+38.0\text{ mm}\) & Nominal mate axial coordinate (\texttt{ibvs\_aruco\_mate\_x\_m}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For cable \(i \in \{1,\dots,8\}\) with world frame anchor \(\bm{A}_i \in \mathbb{R}^3\) and body-frame attachment \(\bm{e}_i \in \mathbb{R}^3\), given platform position \(\bm{P} \in \mathbb{R}^3\) and ZYX rotation matrix \(\bm{R} = \bm{R}_z(\psi)\bm{R}_y(\theta)\bm{R}_x(\phi) \in SO(3)\), the cable vector, length, unit pulling direction, and \(6 \times 8\) structure (wrench) matrix \(\bm{W}(\bm{P},\bm{R})\) computed in \texttt{CDPRKinematics.compute\_structure\_matrix} are:
+\begin{equation}
+\bm{L}_i = \bm{A}_i - (\bm{P} + \bm{R}\bm{e}_i), \quad
+l_i = \|\bm{L}_i\|_2, \quad
+\bm{u}_i = \frac{\bm{L}_i}{l_i}, \quad
+\bm{W} = \begin{bmatrix} \bm{u}_1 & \cdots & \bm{u}_8 \\ (\bm{R}\bm{e}_1)\times\bm{u}_1 & \cdots & (\bm{R}\bm{e}_8)\times\bm{u}_8 \end{bmatrix}.
+\end{equation}
+Static wrench equilibrium requires a tension vector \(\bm{T} \in \mathbb{R}^8\) satisfying:
+\begin{equation}
+\bm{W}(\bm{P},\bm{R})\bm{T} = -\bm{F}_g, \qquad T_{\min} + m_{\text{slack}} \le T_i \le T_{\text{warn}} - m_{\text{slack}} \quad \forall i \in \{1,\dots,8\},
+\label{eq:wrench_lp}
+\end{equation}
+where \(\bm{F}_g = [0,\ 0,\ -mg,\ (\bm{R}\bm{r}_{\text{com}})\times [0,0,-mg]^T]^T\) is the gravitational wrench and \(m_{\text{slack}}\) is maximized by the HiGHS linear program in \texttt{IBVSBridgeAdapter.\_compute\_wrench\_margin}.
+
+% ==============================================================================
+\section{CDPR Contingency 1: Roll Authority Degeneracy from Symmetric Cross-Section}
+% ==============================================================================
+
+\subsection{Contingency Statement: Structural Roll Singularity}
+\textbf{Limitation:} \emph{The 8-cable CDPR possesses near-zero roll moment (\(M_x\)) controllability and an effective wrench-feasible roll range of only \(\pm 0.50^\circ\) at home (\(\pm 0.25^\circ\) at the mate pose), rendering closed-loop roll actuation (\texttt{ALIGN\_ROLL}) physically ineffective.}
+
+\subsection{Exact Algebraic Proof}
+In \texttt{CDPRConfig.generate\_anchor\_points} and \texttt{generate\_ee\_local\_points}, the cables use straight-line, uncrossed corner-to-corner routing. Indexing each corner by sign tuple \((\sigma_x, \sigma_y, \sigma_z) \in \{-1,+1\}^3\):
+\begin{equation}
+\bm{A}_i = \begin{bmatrix} \sigma_{x,i} H \\ \sigma_{y,i} H \\ \sigma_{z,i} H \end{bmatrix}, \qquad
+\bm{e}_i = \begin{bmatrix} \sigma_{x,i} s_x \\ \sigma_{y,i} s_y \\ \sigma_{z,i} s_z \end{bmatrix}.
+\end{equation}
+At the home configuration \((\bm{P}=\bm{0}, \bm{R}=\bm{I})\), each cable vector is
+\begin{equation}
+\bm{L}_i = \begin{bmatrix} \sigma_{x,i}(H - s_x) \\ \sigma_{y,i}(H - s_y) \\ \sigma_{z,i}(H - s_z) \end{bmatrix}, \qquad
+l_0 = \sqrt{(H - s_x)^2 + (H - s_y)^2 + (H - s_z)^2}.
+\end{equation}
+Substituting \(H = 160\text{ mm}\), \(s_x = 90\text{ mm}\), \(s_y = 40\text{ mm}\), and \(s_z = 39\text{ mm}\) gives \(\bm{L}_i = [\sigma_{x,i}70,\ \sigma_{y,i}120,\ \sigma_{z,i}121]^T\text{ mm}\) and \(l_0 = \sqrt{70^2 + 120^2 + 121^2} = 184.231\text{ mm}\).
+
+Computing the fourth row of \(\bm{W}\) (roll moment per Newton of tension, \(\tau_{i,x} = (\bm{e}_i \times \bm{u}_i)_x\)):
+\begin{equation}
+\tau_{i,x} = \frac{e_{i,y} L_{i,z} - e_{i,z} L_{i,y}}{l_0}
+= \frac{\sigma_{y,i}\sigma_{z,i}\big[s_y(H - s_z) - s_z(H - s_y)\big]}{l_0}
+= \sigma_{y,i}\sigma_{z,i}\frac{H(s_y - s_z)}{l_0}.
+\label{eq:roll_arm}
+\end{equation}
+By contrast, the pitch and yaw moment arms are:
+\begin{equation}
+|\tau_{i,y}| = \frac{H(s_x - s_z)}{l_0}, \qquad |\tau_{i,z}| = \frac{H(s_x - s_y)}{l_0}.
+\end{equation}
+Equation~\eqref{eq:roll_arm} yields two decisive mathematical consequences:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Exact Nullity for Square Cross-Section (\(80 \times 80\text{ mm}\)):} When \(s_y = s_z = 40\text{ mm}\), \(s_y - s_z = 0\), so \(\tau_{i,x} = 0\) identically for every cable \(i=1,\dots,8\). Every cable line of action intersects the body \(X\)-axis, reducing \(\text{rank}(\bm{W})\) from \(6\) to \(5\) and creating a true kinematic/wrench singularity in roll.
+    \item \textbf{As-Built Residual Arm (\(80 \times 78\text{ mm}\)):} With \(s_y = 40\text{ mm}\) and \(s_z = 39\text{ mm}\) (\(s_y - s_z = 1\text{ mm}\)):
+    \begin{equation}
+    |\tau_{i,x}| = \frac{160 \times 1}{184.231} = 0.8685\text{ mm} = 0.000868\text{ N}\cdot\text{m/N},
+    \end{equation}
+    compared to \(|\tau_{i,y}| = 0.04429\text{ N}\cdot\text{m/N}\) (pitch) and \(|\tau_{i,z}| = 0.04342\text{ N}\cdot\text{m/N}\) (yaw)---a factor of \(51\times\) weaker.
+\end{enumerate}
+
+\subsection{SVD Conditioning, Cable Jacobian, and LP Verification}
+Evaluating the Singular Value Decomposition of \(\bm{W}(\bm{0}, \bm{I})\) directly from \texttt{CDPRKinematics.compute\_structure\_matrix}:
+\begin{equation}
+\sigma(\bm{W}) = [1.8577,\ 1.8423,\ 1.0747,\ 0.1253,\ 0.1228,\ 0.002456], \qquad
+\kappa(\bm{W}) = \frac{\sigma_1}{\sigma_6} = 756.25,
+\end{equation}
+where the weakest left singular vector \(\bm{u}_6\) is aligned with pure roll torque \(M_x\). Moreover, by the principle of virtual work, the cable-length Jacobian is \(\bm{J} = -\bm{W}^T \in \mathbb{R}^{8 \times 6}\), meaning \(\dot{\bm{l}} = -\bm{W}^T \bm{\xi}\). A full \(1^\circ = 0.01745\text{ rad}\) roll rotation changes each geometric cable length by only
+\begin{equation}
+|\Delta l_i| \approx |\tau_{i,x}|\Delta\phi = 0.8685\text{ mm} \times 0.01745 = 0.015\text{ mm},
+\end{equation}
+which is smaller than encoder quantization and pulley compliance. Solving the LP~\eqref{eq:wrench_lp} at home confirms that \(m_{\text{slack}} = +18.99\text{ N}\) at \(\phi = 0^\circ\), drops to \(+1.76\text{ N}\) at \(\phi = 0.50^\circ\), and becomes infeasible (\(m_{\text{slack}} = -1.68\text{ N} < 0\)) at \(\phi = 0.60^\circ\). Consequently, \texttt{align\_roll} is disabled by default in \texttt{IBVSControllerNode}.
+
+% ==============================================================================
+\section{CDPR Contingency 2: Asymmetric Attitude Tilt Under Axial Workspace Motion}
+% ==============================================================================
+
+\subsection{Contingency Statement: Workspace-Induced Unilateral Tension Loss and Tilt}
+\textbf{Limitation:} \emph{Because the \(180\text{ mm}\) end-effector spans \(56.25\%\) of the \(320\text{ mm}\) anchor cube along \(X\), any axial translation \(|x| > 50\text{ mm}\) collapses horizontal force closure on one side and induces asymmetric cable slackening, causing the opposing end of the platform to tilt downward.}
+
+\subsection{Geometric Clearance and Force-Closure Collapse}
+At home (\(x = 0\)), the axial clearance between the end-effector attachment \((\pm s_x = \pm 90\text{ mm})\) and the anchor plane \((\pm H = \pm 160\text{ mm})\) is only
+\begin{equation}
+\Delta X_{\text{clear}} = H - s_x = 160 - 90 = 70\text{ mm}.
+\end{equation}
+Consider a pure translation \(\bm{P} = [x, 0, 0]^T\) with \(\bm{R} = \bm{I}\). The \(X\)-component of the cable vectors on the left face (\(i \in \{1,2,3,4\}\), \(\sigma_{x,i}=-1\)) and right face (\(j \in \{5,6,7,8\}\), \(\sigma_{x,j}=+1\)) is:
+\begin{equation}
+L_{i,x}(x) = -H - (x - s_x) = -(70 + x)\text{ mm}, \qquad
+L_{j,x}(x) = +H - (x + s_x) = +(70 - x)\text{ mm}.
+\end{equation}
+When the platform is driven to \(x < -70\text{ mm}\) (e.g., \(x = -80\text{ mm}\) in manual jog), the left attachments sit at \(x - s_x = -170\text{ mm}\), crossing \(10\text{ mm}\) outside the \(-160\text{ mm}\) anchor plane. Consequently:
+\begin{equation}
+L_{i,x}(-80\text{ mm}) = +10\text{ mm} > 0, \qquad L_{j,x}(-80\text{ mm}) = +150\text{ mm} > 0.
+\end{equation}
+Every single cable unit vector now satisfies \(u_{k,x} > 0\) for all \(k = 1,\dots,8\). Since \(T_k \ge T_{\min} > 0\), the net axial force satisfies
+\begin{equation}
+F_x = \sum_{k=1}^{8} u_{k,x} T_k > 0,
+\end{equation}
+making horizontal equilibrium \(F_x = 0\) mathematically impossible! Evaluating the LP~\eqref{eq:wrench_lp} across \(x\) confirms this exact boundary:
+\begin{itemize}[leftmargin=1.5em]
+    \item \(x = 0\text{ mm}\): \(m_{\text{slack}} = +18.99\text{ N}\) (feasible),
+    \item \(x = -50\text{ mm}\): \(m_{\text{slack}} = +2.12\text{ N}\) (feasible),
+    \item \(x = -60\text{ mm}\): \(m_{\text{slack}} = -2.03\text{ N}\) (infeasible),
+    \item \(x = -80\text{ mm}\): \(m_{\text{slack}} = -6.62\text{ N}\) (infeasible).
+\end{itemize}
+
+\subsection{Series-Elastic Stiffness Asymmetry and Unilateral Droop}
+Even within the approaching boundary (\(x \in [-60, -40]\text{ mm}\)), the cable lengths and angles become strongly unequal: at \(x = -60\text{ mm}\), the \(-X\) cables shorten to \(l_{\text{left}} = \sqrt{10^2 + 120^2 + 121^2} = 170.7\text{ mm}\) (nearly vertical, \(u_{\text{left}, x} = +0.059\)), while the \(+X\) cables extend to \(l_{\text{right}} = \sqrt{130^2 + 120^2 + 121^2} = 214.3\text{ mm}\) (\(u_{\text{right}, x} = +0.607\)). Under the \(k_{\text{eff}} = 10\text{ N/mm}\) series pulley springs, the platform's Cartesian stiffness matrix is:
+\begin{equation}
+\bm{K}_{\text{cart}}(\bm{P}) = \bm{W}(\bm{P},\bm{R})\,\text{diag}(k_{\text{eff}})\,\bm{W}(\bm{P},\bm{R})^T + \bm{K}_g(\bm{T}),
+\end{equation}
+where \(\bm{K}_g\) is geometric tension stiffness. To counteract the large positive \(F_x\) from the taut \(+X\) cables while supporting gravity \(mg = 5.248\text{ N}\) and the asymmetric CoM torque \(\tau_{g,y} = -x_{\text{com}} mg\), the controller reduces \(T_5, T_6\) (top-right cables) toward \(T_{\min} = 5\text{ N}\) (and with finite worm-gear lag or encoder error, \(T_5, T_6 \to 0\)). As \(T_5, T_6\) slacken, their upward vertical restoring force \(T_k u_{k,z}\) vanishes while the \(-X\) top cables \((M_1, M_2)\) remain tensioned, producing a net pitch moment \(M_y \neq 0\) that tilts the \(+X\) side downward.
+
+% ==============================================================================
+\section{IBVS Contingency 1: Metric Depth Bias Despite Camera Calibration}
+% ==============================================================================
+
+\subsection{Contingency Statement: Scale Bias and Conditioning Sensitivity in Planar PnP}
+\textbf{Limitation:} \emph{Despite standard checkerboard calibration (\texttt{camera\_calibration.npz}), the monocular PnP pose estimator (\texttt{DockingTargetDetector}) exhibits systematic metric depth \(Z\) over-estimation (e.g., reading \(\approx 84\text{--}86\text{ mm}\) at a true \(65\text{ mm}\) hard mate) and range-dependent depth noise.}
+
+\subsection{Mathematical Mechanisms}
+
+\subsubsection{1. Multiplicative Focal-Length and Close-Range Focus Coupling}
+For a planar fiducial of true physical side length \(s\) fronto-parallel at true optical distance \(Z_{\text{true}}\), the pinhole projection spans \(w_{\text{px}} = f_{\text{true}} \frac{s}{Z_{\text{true}}}\) pixels. Solving PnP with assumed focal length \(f_{\text{assumed}}\) yields:
+\begin{equation}
+Z_{\text{meas}} = f_{\text{assumed}}\frac{s}{w_{\text{px}}} = \left(\frac{f_{\text{assumed}}}{f_{\text{true}}}\right) Z_{\text{true}}.
+\label{eq:depth_scale}
+\end{equation}
+In \texttt{camera\_calibration.npz}, the intrinsics are \([f_x, f_y] = [1245, 1240]\text{ px}\) with \([k_1, k_2] = [0.05, -0.10]\). Any discrepancy between the calibrated far/mid-range focal length and the effective principal distance \(v\) at ultra-close docking range (\(u = 65\text{--}110\text{ mm}\)) scales \(Z_{\text{meas}}\) linearly. By the thin-lens equation \(\frac{1}{u} + \frac{1}{v} = \frac{1}{f}\), an autofocus or macro focus shift changes \(v\) by \(\frac{\Delta v}{f} \approx \frac{f}{u - f}\); similarly, if \(f_{\text{assumed}} / f_{\text{true}} \approx 1.30\), then by~\eqref{eq:depth_scale}:
+\begin{equation}
+Z_{\text{meas}} = 1.30 \times 65\text{ mm} = 84.5\text{ mm},
+\end{equation}
+matching the \(84\text{--}88\text{ mm}\) mate readings logged in hardware runs.
+
+\subsubsection{2. Quadratic Sensitivity of Monocular Depth to Corner Localization Error}
+Differentiating \(Z = f s / w_{\text{px}}\) with respect to apparent pixel width \(w_{\text{px}}\):
+\begin{equation}
+\left|\frac{\partial Z}{\partial w_{\text{px}}}\right| = \frac{f s}{w_{\text{px}}^2} = \frac{Z^2}{f s} \implies \sigma_Z \approx \frac{Z^2}{f s}\,\sigma_w.
+\end{equation}
+For the \(s_{\text{in}} = 20\text{ mm}\) inner ArUco tag with \(f = 1245\text{ px}\) at \(Z = 100\text{ mm}\), \(w_{\text{px}} = 249\text{ px}\), so a \(1\text{ px}\) subpixel corner error (from motion blur, \(30\text{ FPS}\) rolling shutter, or unmodeled close-range radial distortion) induces \(\sigma_Z \approx 0.40\text{ mm}\), growing quadratically to \(0.90\text{ mm}\) at \(Z = 150\text{ mm}\).
+
+\subsubsection{3. Translation-Tilt Ambiguity in the Image Jacobian \(\bm{L}_s\) and IPPE PnP}
+In \texttt{IBVSControllerNode.compute\_interaction\_matrix}, the \(8 \times 6\) interaction matrix \(\bm{L}_s\) for the \(20\text{ mm}\) marker has singular values at \(Z = 70\text{ mm}\):
+\begin{equation}
+\sigma(\bm{L}_s) = [28.64,\ 28.64,\ 5.77,\ 0.404,\ 0.0407,\ 0.0407], \qquad \kappa(\bm{L}_s) \approx 704,
+\end{equation}
+degrading to \(\sigma_{5,6} = 0.0088\) (\(\kappa = 1534\)) at \(Z = 150\text{ mm}\). Because planar perspective foreshortening of a small \(20\text{ mm}\) square couples out-of-plane tilt with depth/translation in \texttt{solvePnPGeneric(SOLVEPNP\_IPPE)}, small perspective or calibration residuals leak directly into \(t_z\). Additionally, any axial offset \(\Delta z_{\text{mount}}\) between the printed ArUco surface and the docking flange plane (nominal lens recess \(23\text{ mm} + 21\text{ mm} + 21\text{ mm} = 65\text{ mm}\)) adds directly to \(Z_{\text{meas}}\). For this reason, docking completion relies on the physical hard-stop stall detector (\texttt{\_hard\_stop} / \texttt{\_host\_hard\_stop}) inside the \(65 \pm 25\text{ mm}\) tolerance window rather than open-loop \(Z_{\text{meas}} \le 65\text{ mm}\) alone.
+
+% ==============================================================================
+\section{IBVS + CDPR Contingency 2: Unreachable Target Attitude Lockout}
+% ==============================================================================
+
+\subsection{Contingency Statement: Workspace-Bounded Yaw Infeasibility Blocking Approach}
+\textbf{Limitation:} \emph{When the target docking port is yawed beyond the CDPR's static wrench-feasible yaw envelope at the mate coordinate (\(|\psi_{\text{target}}| > 7^\circ\)), the IBVS controller attempts to align yaw, hits the host's wrench-feasibility or attitude clamp before reaching alignment, and cannot satisfy the flush-attitude and lateral docking gates simultaneously.}
+
+\subsection{Static Wrench-Feasible Yaw Envelope at the Mate Pose}
+At the nominal mate coordinate \(\bm{P}_{\text{mate}} = [0.038,\ 0.0,\ 0.0]^T\text{ m}\), solving the static equilibrium LP~\eqref{eq:wrench_lp} across yaw angle \(\psi\) (with \(\phi = \theta = 0\)) yields the exact tension slack margins shown in Table~\ref{tab:yaw_margin}.
+
+\begin{table}[h!]
+\centering
+\caption{LP Wrench Margin vs. Platform Yaw at Mate Pose \(X = +38\text{ mm}\) (\(T_i \in [5, 45]\text{ N}\))}
+\label{tab:yaw_margin}
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+Yaw \(\psi\) (deg) & \(0^\circ\) & \(3^\circ\) & \(5^\circ\) & \(7^\circ\) & \(8^\circ\) & \(10^\circ\) & \(12^\circ\) & \(15^\circ\) \\
+\midrule
+\(m_{\text{slack}}\) (N) & \(+6.67\) & \(+4.53\) & \(+2.81\) & \(+1.17\) & \(+0.35\) & \(-1.32\) & \(-3.05\) & \(-5.07\) \\
+Host LP (\(m \ge 1.0\text{ N}\)) & Feasible & Feasible & Feasible & Feasible & Blocked & Blocked & Blocked & Blocked \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Thus, the maximum wrench-feasible yaw at \(X = +38\text{ mm}\) with the required \(m_{\text{req}} = 1.0\text{ N}\) safety margin is strictly \(|\psi| \le 7.2^\circ\), and beyond \(|\psi| \approx 8.4^\circ\) no tension vector \(\bm{T} \in [5, 45]^8\text{ N}\) exists at all (\(m_{\text{slack}} < 0\)).
+
+\subsection{Control-Loop Consequence: Attitude-Gate Deadlock and Residual Rim Error}
+Suppose the target port is tilted by \(\psi_{\text{target}} = 12^\circ\) relative to the world frame. The coupled IBVS + CDPR loop behaves as follows:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Pre-Docking Attitude Trigger:} Once the platform reaches the front zone (\(Z \le 105\text{ mm}\)), \texttt{att\_axis()} detects \(|\psi_{\text{rel}}| = 12^\circ > \text{att\_tol} = 3.0^\circ\) and latches \texttt{ALIGN\_YAW}, pausing \texttt{FORWARD\_DOCK} (\texttt{\_in\_forward\_approach = False}).
+    \item \textbf{Physical Saturation / Host Rejection:} As the platform yaws toward \(12^\circ\), it reaches the wrench-feasibility limit at \(\psi \approx 7.2^\circ\) (where \texttt{\_pose\_wrench\_feasible} sets \texttt{workspace\_limited = True} and zeros twist) or the software clamp \texttt{max\_yaw\_deg = 10.0 deg}. The minimum achievable relative yaw error remains
+    \begin{equation}
+    |\psi_{\text{rel,min}}| = |\psi_{\text{target}}| - |\psi_{\text{max,feasible}}| \approx 12^\circ - 7.2^\circ = 4.8^\circ > \text{att\_dock\_tol\_deg} = 3.0^\circ.
+    \end{equation}
+    \item \textbf{Geometric Coupling and Docking Gate Failure:} Even after the controller's attitude budget (\texttt{\_att\_block\_timer >= 1.0 s} or \texttt{att\_max\_attempts = 2}) marks \texttt{"YAW"} in \texttt{\_att\_settled} so \texttt{FORWARD\_DOCK} can resume, a persistent \(\Delta\psi = 4.8^\circ\) yaw mismatch on the \(D = 90\text{ mm}\) docking collar creates an axial rim gap of
+    \begin{equation}
+    \Delta X_{\text{rim}} = D \sin(\Delta\psi) \approx 90\text{ mm} \times \sin(4.8^\circ) = 7.53\text{ mm},
+    \end{equation}
+    and projects a lateral camera-to-marker error of \(\Delta x_{\text{lat}} \approx Z\tan(\Delta\psi) \approx 5.5\text{--}8.7\text{ mm} > 5.0\text{ mm}\) (\texttt{lateral\_tol\_mm}). This simultaneously violates the flushness gate (\texttt{att\_flush}), increases RMS pixel error, and prevents the collar from seating within the \(5.0\text{ mm}\) lateral docking envelope (\texttt{in\_docking\_envelope}), preventing confirmation of \texttt{DOCKED}.
+\end{enumerate}
+
+% ==============================================================================
+\section{Summary of Contingencies and Operational Envelopes}
+% ==============================================================================
+
+\begin{table}[h!]
+\centering
+\caption{Summary of Proven Mathematical Contingencies and Safe Operating Limits}
+\begin{tabular}{@{}p{3.4cm}p{4.8cm}p{6.2cm}@{}}
+\toprule
+\textbf{Contingency} & \textbf{Mathematical Root Cause} & \textbf{Proven Operational Limit / Mitigation} \\
+\midrule
+Roll Authority Loss & \(\tau_{i,x} = \sigma_y\sigma_z H(s_y-s_z)/l_0 \approx 0\) (\(s_y \approx s_z\)); \(\kappa(\bm{W}) = 756.25\) & Roll range \(\pm 0.50^\circ\) home / \(\pm 0.25^\circ\) mate; \texttt{align\_roll = False} \\
+Axial-Move Tilt & \(H - s_x = 70\text{ mm}\); cables cross anchor plane at \(|x|>70\text{ mm}\), \(T_{5,6} \to 0\) & Wrench-feasible \(X \in [-50, +51]\text{ mm}\); \texttt{ENVELOPE\_RECOVERY\_X} \\
+Depth Reading Bias & \(Z_{\text{meas}} = (f_{\text{assumed}}/f_{\text{true}})Z_{\text{true}}\); \(\sigma_Z \propto Z^2/(fs)\) & Use close-range calibration + \texttt{\_hard\_stop} inside \(65 \pm 25\text{ mm}\) \\
+Tilted-Target Lockout & \(m_{\text{slack}} < 1.0\text{ N}\) for \(|\psi| > 7.2^\circ\) at \(X=+38\text{ mm}\); rim gap \(D\sin\Delta\psi\) & Keep target orientation within \(|\psi_{\text{target}}| \le 5^\circ\text{--}7^\circ\) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}
+

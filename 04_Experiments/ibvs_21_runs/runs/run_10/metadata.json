@@ -1,0 +1,31 @@
+{
+  "run_id": 10,
+  "source_csv": "flight_20261129_034129.csv",
+  "video_file": "video.mp4",
+  "reached_docked": true,
+  "dock_time_s": 19.7477,
+  "num_samples": 880,
+  "start_ref_xyz_mm": [
+    -36.96,
+    -14.8,
+    10.06
+  ],
+  "end_ref_xyz_mm": [
+    60.5,
+    3.57,
+    4.23
+  ],
+  "start_standoff_z_mm": 127.4,
+  "final_standoff_z_mm": 75.1,
+  "start_lateral_mm": 24.02436263462571,
+  "final_lateral_mm": 0.6708203932499369,
+  "final_dx_mm": 0.3,
+  "final_dy_mm": -0.6,
+  "final_err_px": 7.8,
+  "pos_3d_rmse_mm": 6.930324787799636,
+  "pos_3d_3sigma_mm": 6.461382572762122,
+  "pitch_3sigma_deg": 3.3613428351901513,
+  "yaw_3sigma_deg": 1.9756246520230984,
+  "cable_avg_3sigma_mm": 7.332375693125634,
+  "achieved_source": "Achieved (Hardware Encoder FK)"
+}

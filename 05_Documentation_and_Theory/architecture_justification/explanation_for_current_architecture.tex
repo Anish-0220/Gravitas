@@ -1,0 +1,215 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{bm}
+\usepackage{booktabs}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,shapes.geometric}
+
+\geometry{margin=20mm}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!60!black,
+    urlcolor=blue!60!black,
+    pdftitle={Explanation for Current Architecture: Cascaded IBVS and CDPR Control System},
+    pdfauthor={GRAVITAS Autonomous Docking Engineering Team}
+}
+
+\tikzset{
+    block/.style={draw, rectangle, rounded corners=2pt, minimum height=2.6em, minimum width=6.8em, align=center, font=\small, fill=blue!4},
+    gate/.style={draw, rectangle, rounded corners=2pt, minimum height=2.6em, minimum width=6.8em, align=center, font=\small, fill=orange!8},
+    plant/.style={draw, rectangle, rounded corners=2pt, minimum height=2.6em, minimum width=6.8em, align=center, font=\small, fill=green!6},
+    sum/.style={draw, circle, inner sep=0pt, minimum size=1.4em, font=\small},
+    arrow/.style={-{Stealth[length=2.2mm,width=1.6mm]}, semithick},
+    fb/.style={-{Stealth[length=2.2mm,width=1.6mm]}, semithick, dashed}
+}
+
+\title{\textbf{Explanation for Current Architecture:\\
+Cascaded IBVS Outer Loop, CDPR Inner Loop, and Host Bridge Integration}}
+\author{GRAVITAS 8-Cable 6-DOF CDPR \& Autonomous IBVS Docking Platform}
+\date{November 17, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This document details the control-system architecture of the GRAVITAS autonomous docking platform, structured into three parts: (1) the Image-Based Visual Servoing (IBVS) outer loop running at \(30\text{ Hz}\) on the Jetson Orin Nano, including the 4-marker attitude constellation, 14-state Extended Kalman Filter (EKF) with Smith delay prediction, Linear Quadratic Gaussian (LQG) law, Direct Lyapunov Control Lyapunov Function (CLF) supervisor, and sequential 1-DOF state machine; (2) the Cable-Driven Parallel Robot (CDPR) inner loop running at \(50\text{ Hz}\) on the Host PC and STM32 winches, including the static prestress Quadratic Program (QP) and Continuous Algebraic Riccati Equation (CARE) 12-state Linear Quadratic Regulator (LQR); and (3) the cascaded interconnection via \texttt{IBVSBridgeAdapter}, showing how velocity commands, wrench-feasibility gating, winch-stall protection, and bidirectional telemetry couple both loops into a unified closed-loop system.
+\end{abstract}
+
+\tableofcontents
+\vspace{0.8em}
+\hrule
+\vspace{1em}
+
+% ==============================================================================
+\section{Outer Loop: Image-Based Visual Servoing (IBVS) with LQG and Direct Lyapunov Supervision}
+% ==============================================================================
+
+The outer loop (\texttt{Application/whole/ibvs\_controller\_node.py}, \(30\text{ Hz}\)) regulates the relative 6-DOF pose between the end-effector (EE) camera and the target docking port using monocular visual feedback.
+
+\subsection{Hierarchical Fiducial Sensing and Why Four Outer ArUco Markers Are Used}
+\texttt{DockingTargetDetector} (\texttt{Application/whole/feature\_detector.py}) tracks a nested multi-scale target:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Inner Micro-Target (ID 1):} \(20 \times 20\text{ mm}\) ArUco marker centered on the target docking flange, providing normalized corner features \(\bm{s}_{\text{in}} \in \mathbb{R}^8\) and metric translation \(\bm{t}_{\text{vec}} = [d_x, d_y, Z]^T\) down to the \(65\text{ mm}\) hard mate.
+    \item \textbf{Four Outer Attitude Markers (IDs 10--13):} Four \(8\text{ mm}\) ArUco tags arranged in a cardinal cross at \((0,-16), (16,0), (0,16), (-16,0)\text{ mm}\). This constellation is essential for three mathematical and mechanical reasons:
+    \begin{enumerate}[leftmargin=1.5em]
+        \item \emph{Perspective Attitude SNR:} PnP yaw/pitch sensitivity scales quadratically with \((s / Z)^2\). The 4-marker board spans \(52\text{ mm}\) corner-to-corner versus \(20\text{ mm}\) for ID 1, yielding \((52/20)^2 = 6.76\times\) higher rotational lever arm so \(\sigma_{\psi} \le 1.5^\circ\) holds throughout the \(105\text{--}150\text{ mm}\) approach.
+        \item \emph{Petal Clearance:} Max corner radius is \(20.39\text{ mm}\), preserving \(5.47\text{ mm}\) radial clearance inside the \(25.86\text{ mm}\) bore of the three \(45^\circ\) intermeshing guiding petals.
+        \item \emph{Breaking Rotational Ambiguity:} A circular collar projects to an ellipse whose tilt has a \(\pm\psi\) mirror ambiguity; four distinct non-collinear IDs resolve \(\bm{R}_{\text{board}} \in SO(3)\) unambiguously via \texttt{solvePnPGeneric(SOLVEPNP\_IPPE)}.
+    \end{enumerate}
+\end{itemize}
+
+\subsection{Outer-Loop Control Flow Diagram}
+Figure~\ref{fig:ibvs_loop} shows the complete signal flow inside the \(30\text{ Hz}\) IBVS outer loop.
+
+\begin{figure}[h!]
+\centering
+\begin{tikzpicture}[node distance=1.0cm and 0.9cm]
+    \node[sum] (sum_e) {\(+\)\,\(-\)};
+    \node[block, right=0.8cm of sum_e] (ekf) {14-State EKF\\\& Smith Pred.\\\(\hat{\bm{e}}_{\text{pred}}, \hat{\bm{b}}_v\)};
+    \node[block, right=0.8cm of ekf] (lqg) {LQG Control\\\(\bm{H}_{\text{lqr}}^{-1}\bm{L}_s^T\bm{Q}_{\text{img}}\)};
+    \node[gate, right=0.8cm of lqg] (clf) {Direct Lyapunov\\CLF Filter\\\(\dot{V} \le -\beta_{\text{req}}\)};
+    \node[block, right=0.8cm of clf] (seq) {Sequential 1-DOF\\\& S-Curve\\(\(v_{\text{fwd}}(Z)\) / 1 axis)};
+    \node[plant, below=1.2cm of clf] (cam) {Target + Camera\\(\(30\text{ FPS},\ \tau_{\text{cam}}\))};
+    \node[block, left=1.2cm of cam] (det) {PnP \& 4-ArUco\\Detector\\(\(\bm{s}, \bm{t}_{\text{vec}}, \bm{R}\))};
+
+    \node[left=0.6cm of sum_e] (s_star) {\(\bm{s}^*\)};
+    \node[right=0.6cm of seq] (u_out) {\(\bm{\xi}_{\text{body}}\)};
+
+    \draw[arrow] (s_star) -- (sum_e);
+    \draw[arrow] (sum_e) -- node[above,font=\scriptsize]{\(\bm{e}_{\text{meas}}\)} (ekf);
+    \draw[arrow] (ekf) -- (lqg);
+    \draw[arrow] (lqg) -- node[above,font=\scriptsize]{\(\bm{u}_{\text{LQG}}\)} (clf);
+    \draw[arrow] (clf) -- (seq);
+    \draw[arrow] (seq) -- (u_out);
+
+    \draw[fb] (seq.south) |- (cam.east);
+    \draw[fb] (cam.west) -- (det.east);
+    \draw[fb] (det.west) -| node[pos=0.85,left,font=\scriptsize]{\(\bm{s}\)} (sum_e.south);
+    \draw[fb] (det.north) -- node[right,font=\scriptsize]{\(d_x, d_y, Z, \psi, \theta\)} (clf.south);
+    \draw[fb] (seq.south) ++(-0.3,0) |- ([yshift=-0.35cm]ekf.south) -- node[right,font=\scriptsize]{\(\bm{v}_{\text{applied}}\)} (ekf.south);
+\end{tikzpicture}
+\caption{IBVS Outer-Loop Control Architecture (Jetson Orin Nano, \(30\text{ Hz}\)).}
+\label{fig:ibvs_loop}
+\end{figure}
+
+\subsection{Mathematical Formulation: EKF, LQG, and Direct Lyapunov Supervision}
+
+\subsubsection{14-State EKF and Smith Predictor}
+In \texttt{ExtendedKalmanFilterIBVS}, the state \(\bm{x} = [\bm{e}^T,\ \bm{b}_v^T]^T \in \mathbb{R}^{14}\) estimates the normalized feature error \(\bm{e} = \bm{s} - \bm{s}^* \in \mathbb{R}^8\) and physical velocity bias \(\bm{b}_v \in \mathbb{R}^6\) using the analytical \(8 \times 6\) image Jacobian \(\bm{L}_s(\bm{s}, Z)\):
+\begin{equation}
+\bm{e}_{k+1} = \bm{e}_k + \Delta t\,\bm{L}_s(\bm{v}_{\text{applied},k} + \bm{b}_{v,k}), \qquad
+\bm{b}_{v,k+1} = (1 - 0.35\,\Delta t)\bm{b}_{v,k},
+\end{equation}
+with bias clamps \(|\bm{b}_{\text{trans}}| \le 15\text{ mm/s}\) and \(|\bm{b}_{\text{rot}}| \le 3^\circ/\text{s}\). To compensate for \(33\text{ ms}\) camera exposure, \(15\text{ ms}\) UDP link dead time, and \(\tau = 100\text{ ms}\) CDPR lag, the Smith predictor evaluates \(\bm{e}_{\text{pred}} = \hat{\bm{e}} + \bm{L}_s\,\Delta\bm{x}_{\text{delay}}\).
+
+\subsubsection{LQG Optimal Velocity Law}
+With \(\bm{Q}_{\text{img}} = q_{\text{img}}\bm{I}_8\) (\(q_{\text{img}} = 100\)) and \(\bm{R}_{\text{twist}} = \text{diag}(1.0, 1.0, 1.5, 80.0, 80.0, 5.0)\), the regularized LQR Hessian penalizes ill-conditioned tilt modes (\(\kappa(\bm{L}_s) \approx 704\)) while cancelling \(\hat{\bm{b}}_v\):
+\begin{equation}
+\bm{H}_{\text{lqr}} = \bm{L}_s^T \bm{Q}_{\text{img}} \bm{L}_s + \bm{R}_{\text{twist}}, \qquad
+\bm{F}_u = -\bm{H}_{\text{lqr}}^{-1}\bm{L}_s^T\bm{Q}_{\text{img}}\big(\lambda(|\bm{e}|)\,\bm{e}_{\text{pred}} + k_{\text{bias}}\bm{L}_s\hat{\bm{b}}_v\big).
+\end{equation}
+In sequential 1-DOF mode (\texttt{\_lyapunov\_supervise\_1dof}), this reduces to a single column \(\bm{L}_j\) plus metric lateral centering assist \(-0.8\,d_j\).
+
+\subsubsection{Direct Lyapunov CLF Supervisor}
+To guarantee strict descent even under depth bias or tilt-translation coupling, the CLF layer defines a composite Lyapunov function combining image error and metric PnP offset \(d_j\) (\(w_{\text{lat}} = 2 q_{\text{img}} / Z^2\)):
+\begin{equation}
+V_j(\bm{e}, d_j) = 0.35 \cdot \frac{1}{2} q_{\text{img}} \|\bm{e}\|_2^2 + \frac{1}{2} w_{\text{lat}} d_j^2, \qquad
+\dot{V}_j = a_{\text{eff}} u_c, \quad a_{\text{eff}} = g_{\text{eff}} - w_{\text{lat}} d_j,
+\end{equation}
+where \(g_{\text{eff}} = 0.35 q_{\text{img}} (\bm{L}_j^T \bm{e})\) when \(\bm{L}_j^T \bm{e}\) agrees in sign with \(d_j\) (and \(0\) otherwise). Whenever \(\phi = a_{\text{eff}} u_{\text{LQG}} + \beta_{\text{req}} > 0\) or \(u_{\text{LQG}} d_j < 0\), the CLF projects \(u_{\text{out}} = -\beta_{\text{req}} / a_{\text{eff}}\), ensuring \(\dot{V}_j \le -\beta_{\text{req}} < 0\).
+
+\subsubsection{Sequential 1-DOF State Machine}
+Only one body axis moves at a time (jerk-limited S-curve: \(a_{\max} = 80\text{ mm/s}^2\), \(j_{\max} = 400\text{ mm/s}^3\)):
+\begin{enumerate}[leftmargin=1.5em]
+    \item \texttt{ALIGN\_SIDEWAYS} (Body \(Y\)) and \texttt{ALIGN\_VERTICAL} (Body \(Z\)) center the camera axis within \(\pm 2.2\text{ mm}\) (re-open at \(3.46\text{ mm}\)).
+    \item \texttt{FORWARD\_DOCK} (Body \(+X\)) advances via \texttt{forward\_speed\_profile}(Z) from \(25\text{ mm/s}\) down to \(1.5\text{ mm/s}\) creep at \(65\text{ mm}\).
+    \item At the front pre-docking window (\(Z \le 105\text{ mm}\)), \texttt{ALIGN\_YAW} / \texttt{ALIGN\_PITCH} run \emph{after} translation and axial approach so any yaw induced by moving forward in \(+X\) is corrected right in front of the port.
+\end{enumerate}
+
+% ==============================================================================
+\section{Inner Loop: CDPR 12-State LQR and Static Prestress Control}
+% ==============================================================================
+
+The inner loop (\texttt{python\_host/control/lqr\_controller.py}, \(50\text{ Hz}\)) tracks the 12-state Cartesian reference \(\bm{x}_{\text{ref}} = [\bm{P}_{\text{ref}}^T, \bm{\Theta}_{\text{ref}}^T, \bm{v}_{\text{ref}}^T, \bm{\omega}_{\text{ref}}^T]^T \in \mathbb{R}^{12}\) on the 8-cable plant.
+
+\begin{figure}[h!]
+\centering
+\begin{tikzpicture}[node distance=1.0cm and 0.9cm]
+    \node[sum] (sum_x) {\(+\)\,\(-\)};
+    \node[block, right=0.8cm of sum_x] (lqr) {CARE LQR Gain\\\(-\bm{K}_{\text{lqr}}\Delta\bm{x}\)};
+    \node[sum, right=0.8cm of lqr] (sum_t) {\(+\)\,\(+\)};
+    \node[block, above=0.8cm of sum_t] (qp) {Prestress QP\\(\(\bm{W}\bm{T}_{\text{eq}}=-\bm{F}_g\))};
+    \node[block, right=0.8cm of sum_t] (ik) {Cable Stiffness\\\& IK Mapping\\(\(\bm{l}_{\text{cmd}}\))};
+    \node[plant, right=0.8cm of ik] (mcu) {STM32 Winch\\PID + 8-Cable\\CDPR Plant};
+    \node[block, below=1.0cm of ik] (fk) {Encoder FK\\\& State Est.\\(\(\hat{\bm{P}}, \hat{\bm{\Theta}}, \hat{\bm{v}}, \hat{\bm{\omega}}\))};
+
+    \node[left=0.6cm of sum_x] (xref) {\(\bm{x}_{\text{ref}}\)};
+    \draw[arrow] (xref) -- (sum_x);
+    \draw[arrow] (sum_x) -- node[above,font=\scriptsize]{\(\Delta\bm{x}\)} (lqr);
+    \draw[arrow] (lqr) -- node[above,font=\scriptsize]{\(\Delta\bm{T}\)} (sum_t);
+    \draw[arrow] (qp) -- node[right,font=\scriptsize]{\(\bm{T}_{\text{eq}}\)} (sum_t);
+    \draw[arrow] (sum_t) -- node[above,font=\scriptsize]{\(\bm{T}_{\text{cmd}}\)} (ik);
+    \draw[arrow] (ik) -- (mcu);
+    \draw[fb] (mcu.south) |- (fk.east);
+    \draw[fb] (fk.west) -| (sum_x.south);
+\end{tikzpicture}
+\caption{CDPR Inner-Loop Tracking Architecture (Host PC + STM32, \(50\text{ Hz}\)).}
+\label{fig:cdpr_inner}
+\end{figure}
+
+\subsection{Prestress QP and CARE LQR Formulation}
+At the hover equilibrium \((\bm{P}=\bm{0}, \bm{R}=\bm{I})\), \texttt{PrestressSolver} solves a bounded minimum-norm Quadratic Program for positive baseline tensions \(\bm{T}_{\text{eq}} \in [9, 50]^8\text{ N}\) satisfying \(\bm{W}_0 \bm{T}_{\text{eq}} = -\bm{F}_g\). Linearizing the rigid-body dynamics \(\dot{\bm{x}} = \bm{A}_{\text{sys}}\bm{x} + \bm{B}_{\text{sys}}\Delta\bm{T}\) with \(\bm{B}_{\text{sys}}\) mapping \(\Delta\bm{T}\) through \(\bm{W}_0\) to body accelerations \([m^{-1}\bm{I}_3;\ \bm{J}_{\text{ee}}^{-1}]\), \texttt{LQRController} solves the Continuous Algebraic Riccati Equation for \(\bm{K}_{\text{lqr}} \in \mathbb{R}^{8 \times 12}\) with weights \(q_{\text{pos}}=2000\), \(q_{\text{ori}}=250\), \(q_{\text{vel}}=30\), \(q_{\text{angv}}=15\), \(r_{\text{tension}}=0.03\):
+\begin{equation}
+\bm{T}_{\text{cmd}} = \text{clip}\big(\bm{T}_{\text{eq}}(\bm{P}_{\text{ref}}, \bm{R}_{\text{ref}}) - \bm{K}_{\text{lqr}}(\bm{x} - \bm{x}_{\text{ref}}),\ T_{\min},\ T_{\max}\big).
+\end{equation}
+Target cable lengths \(\bm{l}_{\text{cmd}} = \|\bm{A}_i - (\bm{P}_{\text{ref}} + \bm{R}_{\text{ref}}\bm{e}_i)\|_2\) (with \(10\text{ N/mm}\) spring compensation) are tracked by the STM32 inner motor PID loops.
+
+% ==============================================================================
+\section{System Interconnection: How Outer IBVS and Inner CDPR Connect}
+% ==============================================================================
+
+The two loops are bridged at \(50\text{ Hz}\) by \texttt{IBVSBridgeAdapter} (\texttt{python\_host/control/ibvs\_bridge\_adapter.py}), which acts as the safety and feasibility firewall between vision velocity commands and cable-tension actuation (Figure~\ref{fig:cascaded}).
+
+\begin{figure}[h!]
+\centering
+\begin{tikzpicture}[node distance=0.9cm and 0.7cm]
+    \node[block] (fcc) {Jetson FCC\\(\(30\text{ Hz}\))\\LQG + CLF + 1-DOF};
+    \node[gate, right=0.8cm of fcc] (bridge) {\texttt{IBVSBridgeAdapter}\\(\(50\text{ Hz}\) Host)\\Stale/1-DOF/Winch-Hold\\+ LP Wrench Gate};
+    \node[block, right=0.8cm of bridge] (inner) {CDPR Inner Loop\\(\(50\text{ Hz}\) Host)\\\texttt{LQRController}\\+ \texttt{PrestressSolver}};
+    \node[plant, right=0.8cm of inner] (hw) {8-Cable CDPR\\Hardware\\(STM32 + Camera)};
+
+    \draw[arrow] (fcc) -- node[above,font=\scriptsize]{UDP :5005} node[below,font=\scriptsize]{\(\bm{\xi}_{\text{body}}\)} (bridge);
+    \draw[arrow] (bridge) -- node[above,font=\scriptsize]{\(\bm{x}_{\text{ref}}, \bm{l}_{\text{cmd}}\)} (inner);
+    \draw[arrow] (inner) -- node[above,font=\scriptsize]{\(\bm{T}_{\text{cmd}}, \bm{l}_i\)} (hw);
+
+    \draw[fb] (hw.south) -- ++(0,-0.8) -| node[pos=0.25,below,font=\scriptsize]{Camera Frames (\(30\text{ FPS}\))} (fcc.south);
+    \draw[fb] (hw.south) ++(-0.4,0) |- ([yshift=-0.45cm]inner.south) -- node[right,font=\scriptsize]{Encoders} (inner.south);
+    \draw[fb] (bridge.north) -- ++(0,0.55) -| node[pos=0.25,above,font=\scriptsize]{Host Telemetry (\texttt{TRACKING}, \texttt{workspace\_limited}, \texttt{cable\_hold})} (fcc.north);
+\end{tikzpicture}
+\caption{End-to-End Cascaded IBVS + CDPR Architecture.}
+\label{fig:cascaded}
+\end{figure}
+
+\subsection{Interface Protocol and Safety Gating}
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Jetson \(\to\) Host (UDP :5005):} FCC transmits body twist \(\bm{\xi}_{\text{body}}\), \texttt{guidance\_phase}, \texttt{standoff\_z\_mm}, \texttt{dist\_x\_mm}, \texttt{dist\_y\_mm}, \texttt{hard\_stop}, and \texttt{docked}.
+    \item \textbf{Host Safety Filters (\texttt{IBVSBridgeAdapter.compute\_docking\_step}):}
+    \begin{itemize}[leftmargin=1.2em]
+        \item \emph{State Machine \& Watchdog:} Manages \texttt{SEARCHING} \(\to\) \texttt{ACQUIRING} (\(0.5\text{ s}\) hold) \(\to\) \texttt{TRACKING} \(\to\) \texttt{DOCKED}; zeros twist if packets age \(> 0.15\text{ s}\) (\texttt{STALE\_CMD\_HOLD}) or link drops \(> 0.50\text{ s}\).
+        \item \emph{Single-Authority 1-DOF Mask:} Keeps only the dominant FCC axis and blocks \(v_x > 0\) if \(Z \le 65\text{ mm}\), \texttt{hard\_stop}, or lateral \(> 10\text{ mm}\).
+        \item \emph{Winch-Stall Guard:} Freezes forward advance if any winch lags \(> 6\text{ mm}\) without turning during \texttt{FORWARD\_DOCK}; re-baselines during non-forward phases and releases unconfirmed mid-air holds after \(1.5\text{ s}\).
+        \item \emph{Wrench-Feasibility LP Gate:} Integrates \(\bm{P}_{\text{cand}}, \bm{\Theta}_{\text{cand}}\) in world frame and solves \(\bm{W}\bm{T} = -\bm{F}_g\) with \(T_i \in [5+m, 45-m]\text{ N}\). If infeasible (\(m < 1.0\text{ N}\)), invokes 1-DOF \texttt{ENVELOPE\_RECOVERY} or reports \texttt{workspace\_limited = True}.
+    \end{itemize}
+    \item \textbf{Host \(\to\) Jetson Telemetry:} Host feeds back \texttt{docking\_state}, \texttt{workspace\_limited}, \texttt{cable\_hold}, and \texttt{actual\_pose}. Whenever the host is not \texttt{TRACKING}, the FCC calls \texttt{notify\_command\_not\_applied()} to prevent EKF bias wind-up; when \texttt{DOCKED}, both loops latch zero velocity.
+\end{enumerate}
+
+\end{document}
+
