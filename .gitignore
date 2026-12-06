@@ -17,5 +17,5 @@ desktop.ini
 .vscode/
 .idea/
 
-# Optional: uncomment if pushing code-only to GitHub without large MP4 videos
-*.mp4
+# Exclude the 674 MB end-to-end compilation (>100 MB GitHub limit; hosted on Releases v1.0)
+ibvs_all_21_runs_end_to_end.mp4

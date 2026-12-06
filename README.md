@@ -78,7 +78,8 @@ python 01_CDPR_Core/ibvs_fcc/test_end_to_end_pipeline.py
 
 ## Hardware-in-the-Loop Validation Videos
 
-To keep git clones lightweight (`~39 MB`), the synchronized dual-view H.264 validation videos are distributed via the repository's **GitHub Releases (`v1.0`)**:
-- `ibvs_all_21_runs_end_to_end.mp4` — Complete 21-run autonomous HIL docking compilation with chapter title cards (`19 min 43 s`).
-- `four_stage_mission_test.mp4` — Open-vision 4-stage 6-DOF trajectory tracking validation with live pose/attitude telemetry.
-- `ibvs_21_runs_stitched_videos.zip` — All 21 individual synchronized POV + External run clips (`run_01`–`run_21`).
+- **Individual Run & Mission Videos (included directly in this repository)**:
+  - `04_Experiments/four_stage_mission_test/four_stage_mission_test.mp4` — Open-vision 4-stage 6-DOF trajectory tracking validation with live pose/attitude telemetry.
+  - `04_Experiments/ibvs_21_runs/runs/run_01/run_01_stitched.mp4` through `run_21/run_21_stitched.mp4` — All 21 individual synchronized POV + External run clips right alongside each run's logs and `.svg` figures.
+- **Full 21-Run End-to-End Compilation (GitHub Release `v1.0`)**:
+  - `ibvs_all_21_runs_end_to_end.mp4` (`674 MB`, `19 min 43 s`) — Hosted in **Releases (`v1.0`)** due to GitHub's `100 MB` per-file git limit.
